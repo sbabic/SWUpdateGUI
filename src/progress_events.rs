@@ -67,5 +67,9 @@ impl ProgressEvents {
                 other => log::error!("Invalid update state {other}"),
             }
         }
+
+        if self.update_in_progress {
+            progress::update_logs();
+        }
     }
 }

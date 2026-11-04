@@ -34,16 +34,22 @@ struct ProgressScreen {
     log_text_area: Obj,
 
     /* The progress screen contains following buttons:
-         - OK - to close the progress screen and go back to the main screen
-         - SHOW LOGS - to show logs from swupdate program after an image update
+         - OK - to close the progress screen and go back to the main screen,
+           enabled when the update has finished
+         - SHOW LOGS - to show logs from swupdate program, also while the
+           update is running
     When logs are shown, following buttons are displayed:
          - BACK - to go back to the progress screen
-         - EXPORT LOGS - the export the logs to the usb */
+         - EXPORT LOGS - the export the logs to the usb, enabled when the
+           update has finished */
     actions_panel: Obj,
     ok_button: Obj,
     show_logs_button: Obj,
     back_button: Obj,
     export_logs_button: Obj,
+
+    /* number of swupdate messages already in the log text area */
+    logged_messages: usize,
 }
 
 screen_state!(ProgressScreen);
@@ -139,6 +145,7 @@ pub fn create(config: &Config) {
         show_logs_button: button(c"SHOW LOGS", on_click_show_logs),
         back_button: button(c"BACK", on_click_back),
         export_logs_button: button(c"EXPORT LOGS", on_click_export_logs),
+        logged_messages: 0,
     };
     progress.reset_progress_bars();
 
@@ -158,6 +165,7 @@ pub fn show() {
 pub fn start_new_update() {
     with(|p| {
         p.log_text_area.textarea_set_text("");
+        p.logged_messages = 0;
         p.screen
             .show_notification("UPDATE IN PROGRESS", NotifyType::Info);
         p.set_buttons_enabled(false);
@@ -177,16 +185,16 @@ pub fn update_progress(message: &Progress) {
     with(|p| p.update_progress(message));
 }
 
+/// Add the swupdate messages received since the last call to the logs, so
+/// that they can be shown while the update is running
+pub fn update_logs() {
+    with(ProgressScreen::update_logs);
+}
+
 /// Show update result and the swupdate logs after the image update finished
 pub fn finish_update(success: bool) {
-    let messages = swupdate_client::messages();
-
     with(|p| {
-        p.log_text_area.textarea_set_text("");
-        for message in &messages {
-            p.log_text_area.textarea_add_text(message);
-            p.log_text_area.textarea_add_text("\n");
-        }
+        p.update_logs();
 
         if success {
             p.screen.show_notification("Success!", NotifyType::Success);
@@ -253,8 +261,9 @@ impl ProgressScreen {
         self.show_logs_button.add_state(sys::LV_STATE_FOCUS_KEY);
     }
 
+    /* SHOW LOGS stays enabled: the logs can be shown while the update runs */
     fn set_buttons_enabled(&self, enabled: bool) {
-        for button in [self.ok_button, self.show_logs_button] {
+        for button in [self.ok_button, self.export_logs_button] {
             if enabled {
                 button.remove_state(sys::LV_STATE_DISABLED);
             } else {
@@ -296,6 +305,24 @@ impl ProgressScreen {
         self.steps_progress
             .slider
             .slider_set_value(steps_percent as i32);
+    }
+
+    fn update_logs(&mut self) {
+        let messages = match swupdate_client::messages_from(self.logged_messages) {
+            Some(messages) => messages,
+            None => {
+                /* messages were cleared for a new update */
+                self.log_text_area.textarea_set_text("");
+                self.logged_messages = 0;
+                swupdate_client::messages_from(0).unwrap_or_default()
+            }
+        };
+
+        for message in &messages {
+            self.log_text_area.textarea_add_text(message);
+            self.log_text_area.textarea_add_text("\n");
+        }
+        self.logged_messages += messages.len();
     }
 
     fn export_logs(&mut self) {

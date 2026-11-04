@@ -325,6 +325,16 @@ pub fn messages() -> Vec<String> {
     MESSAGES.lock().unwrap().clone()
 }
 
+/// Messages received after the first `start` ones. None if there are less
+/// than `start` messages: they were cleared for a new update.
+pub fn messages_from(start: usize) -> Option<Vec<String>> {
+    MESSAGES
+        .lock()
+        .unwrap()
+        .get(start..)
+        .map(<[String]>::to_vec)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
