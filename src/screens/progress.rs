@@ -199,8 +199,12 @@ pub fn finish_update(success: bool) {
         if success {
             p.screen.show_notification("Success!", NotifyType::Success);
         } else {
-            p.screen
-                .show_notification("Update failed!", NotifyType::Error);
+            /* the first error is usually the cause: show it, details are in the logs */
+            let text = match swupdate_client::first_error() {
+                Some(error) => format!("Update failed: {error}"),
+                None => "Update failed!".to_string(),
+            };
+            p.screen.show_notification(&text, NotifyType::Error);
         }
         p.set_buttons_enabled(true);
     });

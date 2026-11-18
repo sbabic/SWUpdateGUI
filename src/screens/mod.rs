@@ -130,6 +130,11 @@ impl Screen {
         };
 
         styles::apply_notify_style(self.notification, kind);
+        /* errors must be readable completely: scroll them if they are too long */
+        self.message_label.label_set_long_mode(match kind {
+            NotifyType::Error => lv::LABEL_LONG_SCROLL_CIRCULAR,
+            _ => lv::LABEL_LONG_DOT,
+        });
         self.message_label
             .label_set_text(&format!("{prefix}: {text}"));
     }

@@ -325,6 +325,29 @@ pub fn messages() -> Vec<String> {
     MESSAGES.lock().unwrap().clone()
 }
 
+/// Text of an error notification from swupdate, without the source location.
+/// swupdate sends errors as "ERROR <file> : <function> : <line> : <text>".
+fn error_text(message: &str) -> Option<&str> {
+    let rest = message.strip_prefix("ERROR")?.trim_start();
+    let parts: Vec<&str> = rest.splitn(4, " : ").collect();
+    match parts.as_slice() {
+        [_, _, line, text] if line.trim().parse::<u32>().is_ok() => Some(text.trim()),
+        _ => Some(rest.trim()),
+    }
+}
+
+/// The first error reported by swupdate during the last update: usually the
+/// cause, the following errors are its consequences.
+pub fn first_error() -> Option<String> {
+    MESSAGES
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|m| error_text(m))
+        .filter(|text| !text.is_empty())
+        .map(str::to_string)
+}
+
 /// Messages received after the first `start` ones. None if there are less
 /// than `start` messages: they were cleared for a new update.
 pub fn messages_from(start: usize) -> Option<Vec<String>> {
@@ -364,6 +387,26 @@ mod tests {
         );
         assert_eq!(progress.source, sys::SOURCE_LOCAL);
         assert_eq!(progress.info, "hello");
+    }
+
+    #[test]
+    fn error_texts() {
+        assert_eq!(
+            error_text(
+                "ERROR lua_interface.c : notify_helper : 738 : [E02] TPM not usable: enable it"
+            ),
+            Some("[E02] TPM not usable: enable it")
+        );
+        assert_eq!(
+            error_text("ERROR parser.c : parse : 180 : JSON File corrupted"),
+            Some("JSON File corrupted")
+        );
+        assert_eq!(
+            error_text("ERROR something went wrong"),
+            Some("something went wrong")
+        );
+        assert_eq!(error_text("[parse_cfg] : Parsing config file"), None);
+        assert_eq!(error_text("Error happened. Not installing ..."), None);
     }
 
     #[test]
